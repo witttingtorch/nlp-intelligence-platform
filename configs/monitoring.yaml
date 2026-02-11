@@ -1,0 +1,190 @@
+# ============================================================
+# NLP Intelligence Platform — Monitoring Configuration
+# ============================================================
+# This configuration defines metrics, alerts, drift detection,
+# and operational guardrails for production ML systems.
+# ============================================================
+
+monitoring:
+
+  # ----------------------------------------------------------
+  # Global Settings
+  # ----------------------------------------------------------
+  environment: prod
+  owner: ml-platform
+  incident_channel: "#ml-incidents"
+
+  # ----------------------------------------------------------
+  # Metrics Collection
+  # ----------------------------------------------------------
+  metrics:
+    enabled: true
+    backend: prometheus
+    scrape_interval_seconds: 15
+
+    system_metrics:
+      enabled: true
+      include:
+        - cpu_usage
+        - memory_usage
+        - gpu_utilization
+        - disk_io
+
+    service_metrics:
+      enabled: true
+      include:
+        - request_rate
+        - error_rate
+        - latency_p50
+        - latency_p95
+        - latency_p99
+
+    model_metrics:
+      enabled: true
+      include:
+        - prediction_rate
+        - class_distribution
+        - churn_score_mean
+        - confidence_entropy
+
+  # ----------------------------------------------------------
+  # Logging
+  # ----------------------------------------------------------
+  logging:
+    enabled: true
+    level: INFO
+    structured: true
+    retention_days: 30
+
+    fields:
+      - timestamp
+      - request_id
+      - model_version
+      - latency_ms
+      - intent
+      - sentiment
+      - churn_score
+
+  # ----------------------------------------------------------
+  # Tracing
+  # ----------------------------------------------------------
+  tracing:
+    enabled: true
+    provider: opentelemetry
+    sample_rate: 0.1
+
+  # ----------------------------------------------------------
+  # Data Drift Detection
+  # ----------------------------------------------------------
+  data_drift:
+    enabled: true
+    method: embedding_cosine_distance
+    reference_window_days: 14
+    detection_window_minutes: 60
+
+    thresholds:
+      embedding_cosine: 0.15
+      token_distribution_shift: 0.2
+
+  # ----------------------------------------------------------
+  # Prediction Drift & Quality
+  # ----------------------------------------------------------
+  prediction_drift:
+    enabled: true
+    windows:
+      short_minutes: 60
+      long_days: 7
+
+    thresholds:
+      churn_rate_shift: 0.15
+      sentiment_distribution_shift: 0.2
+
+  # ----------------------------------------------------------
+  # Performance Regression
+  # ----------------------------------------------------------
+  performance:
+    offline_eval:
+      enabled: true
+      cadence_days: 7
+      metrics:
+        - f1_macro
+        - auc_roc
+        - calibration_error
+
+    online_sanity:
+      enabled: true
+      confidence_floor: 0.3
+      confidence_ceiling: 0.95
+
+  # ----------------------------------------------------------
+  # Alerts & Escalation
+  # ----------------------------------------------------------
+  alerts:
+    enabled: true
+    severity_levels:
+      - info
+      - warning
+      - critical
+
+    rules:
+      - name: HighLatencyP95
+        metric: latency_p95
+        condition: "> 120"
+        duration_minutes: 5
+        severity: critical
+
+      - name: ErrorRateSpike
+        metric: error_rate
+        condition: "> 0.02"
+        duration_minutes: 3
+        severity: critical
+
+      - name: EmbeddingDriftDetected
+        metric: embedding_cosine_distance
+        condition: "> 0.15"
+        duration_minutes: 10
+        severity: warning
+
+      - name: ChurnRateAnomaly
+        metric: churn_score_mean
+        condition: "< 0.02 OR > 0.6"
+        duration_minutes: 30
+        severity: warning
+
+  # ----------------------------------------------------------
+  # SLOs & Error Budgets
+  # ----------------------------------------------------------
+  slo:
+    availability_percent: 99.9
+    p95_latency_ms: 120
+    max_error_rate: 0.01
+
+    error_budget:
+      window_days: 30
+      burn_rate_alert_threshold: 2.0
+
+  # ----------------------------------------------------------
+  # Automated Actions
+  # ----------------------------------------------------------
+  automation:
+    retraining:
+      enabled: true
+      triggers:
+        - embedding_drift
+        - performance_regression
+      cooldown_days: 7
+
+    deployment:
+      freeze_on_critical_alert: true
+
+  # ----------------------------------------------------------
+  # Dashboards
+  # ----------------------------------------------------------
+  dashboards:
+    enabled: true
+    provider: grafana
+    folders:
+      - system
+      - service
+      - model
+      - business

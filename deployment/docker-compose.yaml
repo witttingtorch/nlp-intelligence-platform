@@ -1,0 +1,121 @@
+version: "3.9"
+
+name: nlp-intelligence-platform
+
+services:
+
+  # ----------------------------------------------------------
+  # 1️⃣ NLP Inference API
+  # ----------------------------------------------------------
+  inference-api:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    image: nlp-intelligence-platform:local
+    container_name: nlp-inference-api
+
+    env_file:
+      - ../.env.example
+
+    environment:
+      ENVIRONMENT: local
+      CONFIG_PATH: /app/configs
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+    ports:
+      - "8000:8000"
+
+    depends_on:
+      - redis
+
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4g
+        reservations:
+          cpus: "0.5"
+          memory: 1g
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 2s
+      retries: 5
+      start_period: 15s
+
+    restart: unless-stopped
+
+  # ----------------------------------------------------------
+  # 2️⃣ Redis (Feature Cache / Online Store)
+  # ----------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: nlp-redis
+
+    ports:
+      - "6379:6379"
+
+    command: >
+      redis-server
+      --save 60 1
+      --loglevel warning
+
+    volumes:
+      - redis-data:/data
+
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+    restart: unless-stopped
+
+  # ----------------------------------------------------------
+  # 3️⃣ Prometheus (Metrics Collection)
+  # ----------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.49.1
+    container_name: nlp-prometheus
+
+    volumes:
+      - ../monitoring/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+
+    ports:
+      - "9090:9090"
+
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+
+    restart: unless-stopped
+
+  # ----------------------------------------------------------
+  # 4️⃣ Grafana (Dashboards)
+  # ----------------------------------------------------------
+  grafana:
+    image: grafana/grafana:10.2.3
+    container_name: nlp-grafana
+
+    ports:
+      - "3000:3000"
+
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+    depends_on:
+      - prometheus
+
+    restart: unless-stopped
+
+# ------------------------------------------------------------
+# Volumes
+# ------------------------------------------------------------
+volumes:
+  redis-data:
+  grafana-data:

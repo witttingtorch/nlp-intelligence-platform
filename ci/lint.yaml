@@ -1,0 +1,98 @@
+name: Lint & Static Analysis
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+env:
+  PYTHON_VERSION: "3.11"
+
+jobs:
+
+  lint:
+    name: Code Quality Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      # -----------------------------
+      # 1️⃣ Checkout
+      # -----------------------------
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # -----------------------------
+      # 2️⃣ Python Setup
+      # -----------------------------
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # -----------------------------
+      # 3️⃣ Cache Dependencies
+      # -----------------------------
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-lint-${{ hashFiles('**/pyproject.toml') }}
+          restore-keys: |
+            pip-lint-
+
+      # -----------------------------
+      # 4️⃣ Install Lint Tooling
+      # -----------------------------
+      - name: Install linters
+        run: |
+          pip install --upgrade pip
+          pip install \
+            ruff \
+            black \
+            mypy \
+            bandit \
+            types-PyYAML
+
+      # -----------------------------
+      # 5️⃣ Ruff (Fast, Opinionated)
+      # -----------------------------
+      - name: Ruff lint
+        run: |
+          ruff check .
+
+      # -----------------------------
+      # 6️⃣ Black (Formatting)
+      # -----------------------------
+      - name: Black formatting check
+        run: |
+          black --check .
+
+      # -----------------------------
+      # 7️⃣ MyPy (Type Safety)
+      # -----------------------------
+      - name: MyPy type checking
+        run: |
+          mypy \
+            --ignore-missing-imports \
+            --explicit-package-bases \
+            .
+
+      # -----------------------------
+      # 8️⃣ Bandit (Security)
+      # -----------------------------
+      - name: Security scan
+        run: |
+          bandit -r . \
+            --exclude tests,docs \
+            --severity-level medium
+
+      # -----------------------------
+      # 9️⃣ Final Signal
+      # -----------------------------
+      - name: Lint summary
+        run: |
+          echo "✅ Ruff passed"
+          echo "✅ Black formatting OK"
+          echo "✅ MyPy type safety OK"
+          echo "✅ Bandit security scan OK"

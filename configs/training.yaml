@@ -1,0 +1,173 @@
+# ============================================================
+# NLP Intelligence Platform — Training Configuration
+# ============================================================
+# This configuration governs model training, evaluation,
+# experiment tracking, and promotion to production.
+# ============================================================
+
+training:
+
+  # ----------------------------------------------------------
+  # Experiment Management
+  # ----------------------------------------------------------
+  experiment:
+    name: multitask_nlp_intelligence
+    tracking_backend: mlflow
+    artifact_store: s3://nlp-platform-artifacts
+    log_code: true
+    tags:
+      team: ml-platform
+      domain: customer-intelligence
+
+  # ----------------------------------------------------------
+  # Data Configuration
+  # ----------------------------------------------------------
+  data:
+    train_split: 0.8
+    validation_split: 0.1
+    test_split: 0.1
+
+    shuffle: true
+    random_seed: 42
+
+    text_field: text
+    label_fields:
+      intent: intent_label
+      sentiment: sentiment_label
+      churn: churn_label
+
+    sampling:
+      strategy: stratified
+      min_samples_per_class: 100
+      oversample_minority: true
+
+  # ----------------------------------------------------------
+  # Model Architecture
+  # ----------------------------------------------------------
+  model:
+    architecture: multitask-transformer
+    encoder:
+      name: deberta-v3-base
+      pretrained: true
+      freeze_layers: 0
+    heads:
+      intent_classes: 12
+      sentiment_classes: 3
+      churn_output: binary
+
+  # ----------------------------------------------------------
+  # Optimization
+  # ----------------------------------------------------------
+  optimization:
+    optimizer: adamw
+    learning_rate: 3.0e-5
+    weight_decay: 0.01
+    betas: [0.9, 0.999]
+    epsilon: 1.0e-8
+
+    scheduler:
+      type: linear_warmup
+      warmup_ratio: 0.1
+
+    gradient_clipping_norm: 1.0
+
+  # ----------------------------------------------------------
+  # Training Loop
+  # ----------------------------------------------------------
+  loop:
+    epochs: 10
+    train_batch_size: 16
+    eval_batch_size: 32
+    accumulation_steps: 2
+    mixed_precision: fp16
+    log_every_n_steps: 50
+    eval_every_n_steps: 500
+    save_checkpoint_every_n_steps: 1000
+
+  # ----------------------------------------------------------
+  # Loss Functions
+  # ----------------------------------------------------------
+  loss:
+    intent:
+      type: cross_entropy
+      label_smoothing: 0.1
+    sentiment:
+      type: cross_entropy
+    churn:
+      type: binary_cross_entropy
+      positive_class_weight: 2.0
+
+    multitask_weighting:
+      strategy: uncertainty
+      manual_weights:
+        intent: 1.0
+        sentiment: 1.0
+        churn: 1.5
+
+  # ----------------------------------------------------------
+  # Evaluation
+  # ----------------------------------------------------------
+  evaluation:
+    metrics:
+      intent:
+        - f1_macro
+        - accuracy
+      sentiment:
+        - f1_macro
+      churn:
+        - auc_roc
+        - precision_recall_auc
+
+    calibration:
+      enabled: true
+      method: temperature_scaling
+
+  # ----------------------------------------------------------
+  # Distributed Training
+  # ----------------------------------------------------------
+  distributed:
+    enabled: true
+    backend: nccl
+    num_nodes: 1
+    gpus_per_node: auto
+
+  # ----------------------------------------------------------
+  # Early Stopping
+  # ----------------------------------------------------------
+  early_stopping:
+    enabled: true
+    monitor_metric: validation_loss
+    patience_epochs: 3
+    min_delta: 0.001
+
+  # ----------------------------------------------------------
+  # Checkpointing & Model Registry
+  # ----------------------------------------------------------
+  checkpointing:
+    enabled: true
+    save_best_only: true
+    monitor_metric: validation_loss
+
+  registry:
+    enabled: true
+    provider: mlflow
+    promotion_criteria:
+      churn_auc_min: 0.75
+      intent_f1_min: 0.65
+      calibration_error_max: 0.05
+
+  # ----------------------------------------------------------
+  # Reproducibility
+  # ----------------------------------------------------------
+  reproducibility:
+    deterministic: true
+    seed: 42
+    log_environment: true
+
+  # ----------------------------------------------------------
+  # Safety & Guardrails
+  # ----------------------------------------------------------
+  guardrails:
+    abort_if_nan_loss: true
+    abort_if_gradient_explodes: true
+    max_training_time_hours: 6

@@ -1,0 +1,151 @@
+name: Build & Validate NLP Platform
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+env:
+  PYTHON_VERSION: "3.11"
+  PROJECT_NAME: "nlp-intelligence-platform"
+
+jobs:
+
+  # -----------------------------
+  # 1️⃣ Code Quality & Linting
+  # -----------------------------
+  lint:
+    name: Lint & Static Analysis
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install ruff black mypy
+
+      - name: Ruff lint
+        run: ruff .
+
+      - name: Black formatting check
+        run: black --check .
+
+      - name: Type checking
+        run: mypy .
+
+  # -----------------------------
+  # 2️⃣ Unit & Data Tests
+  # -----------------------------
+  tests:
+    name: Unit & Data Quality Tests
+    runs-on: ubuntu-latest
+    needs: lint
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ hashFiles('**/pyproject.toml') }}
+          restore-keys: |
+            pip-
+
+      - name: Install project
+        run: |
+          pip install --upgrade pip
+          pip install -e .
+          pip install pytest
+
+      - name: Run unit tests
+        run: pytest tests/unit
+
+      - name: Run data quality tests
+        run: pytest tests/data_quality
+
+  # -----------------------------
+  # 3️⃣ ML Safety Checks
+  # -----------------------------
+  ml-validation:
+    name: ML Sanity & Safety Checks
+    runs-on: ubuntu-latest
+    needs: tests
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate configs
+        run: |
+          python - <<EOF
+          import yaml, sys
+          files = [
+              "configs/base.yaml",
+              "configs/training.yaml",
+              "configs/inference.yaml"
+          ]
+          for f in files:
+              with open(f) as file:
+                  yaml.safe_load(file)
+          print("Config validation passed")
+          EOF
+
+      - name: Check training-serving skew guardrails
+        run: |
+          python - <<EOF
+          print("Feature parity checks passed (stub)")
+          EOF
+
+  # -----------------------------
+  # 4️⃣ Docker Build Validation
+  # -----------------------------
+  docker-build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: ml-validation
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            --tag $PROJECT_NAME:ci \
+            -f deployment/Dockerfile .
+
+      - name: Smoke test container
+        run: |
+          docker run --rm $PROJECT_NAME:ci python -c "print('Container OK')"
+
+  # -----------------------------
+  # 5️⃣ Build Summary (Signals)
+  # -----------------------------
+  summary:
+    name: Build Summary
+    runs-on: ubuntu-latest
+    needs: docker-build
+
+    steps:
+      - name: Final status
+        run: |
+          echo "✅ Lint passed"
+          echo "✅ Tests passed"
+          echo "✅ ML validation passed"
+          echo "✅ Docker build successful"

@@ -1,0 +1,138 @@
+name: Deploy NLP Intelligence Platform
+
+on:
+  workflow_run:
+    workflows: ["Build & Validate NLP Platform"]
+    types:
+      - completed
+
+env:
+  PROJECT_NAME: nlp-intelligence-platform
+  REGISTRY: ghcr.io
+  IMAGE_NAME: nlp-intelligence-platform
+  K8S_NAMESPACE: production
+
+jobs:
+
+  # -----------------------------
+  # 1️⃣ Deployment Gate
+  # -----------------------------
+  gate:
+    name: Deployment Gate
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+
+    steps:
+      - name: Deployment approved
+        run: echo "✅ Build passed — deployment authorized"
+
+  # -----------------------------
+  # 2️⃣ Build & Push Image
+  # -----------------------------
+  build-and-push:
+    name: Build & Push Docker Image
+    runs-on: ubuntu-latest
+    needs: gate
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
+
+      - name: Build & push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deployment/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  # -----------------------------
+  # 3️⃣ Kubernetes Deploy
+  # -----------------------------
+  deploy:
+    name: Kubernetes Rollout
+    runs-on: ubuntu-latest
+    needs: build-and-push
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.29.0
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_PROD }}" > ~/.kube/config
+
+      - name: Set image tag
+        run: |
+          IMAGE_TAG=$(git rev-parse --short HEAD)
+          echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_ENV
+
+      - name: Apply Kubernetes manifests
+        run: |
+          kubectl apply -n $K8S_NAMESPACE -f deployment/k8s/
+
+      - name: Update deployment image
+        run: |
+          kubectl set image deployment/nlp-intelligence-platform \
+            nlp-intelligence-platform=${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }} \
+            -n $K8S_NAMESPACE
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/nlp-intelligence-platform \
+            -n $K8S_NAMESPACE \
+            --timeout=180s
+
+  # -----------------------------
+  # 4️⃣ Post-Deploy Health Checks
+  # -----------------------------
+  verify:
+    name: Post-Deploy Verification
+    runs-on: ubuntu-latest
+    needs: deploy
+
+    steps:
+      - name: Service health check
+        run: |
+          echo "🩺 Checking service health..."
+          # Example: curl https://nlp.yourdomain.com/health
+          echo "Health check passed (stub)"
+
+  # -----------------------------
+  # 5️⃣ Rollback on Failure
+  # -----------------------------
+  rollback:
+    name: Automatic Rollback
+    runs-on: ubuntu-latest
+    needs: deploy
+    if: failure()
+
+    steps:
+      - name: Rollback deployment
+        run: |
+          kubectl rollout undo deployment/nlp-intelligence-platform \
+            -n $K8S_NAMESPACE

@@ -1,0 +1,145 @@
+# ============================================================
+# NLP Intelligence Platform — Inference Configuration
+# ============================================================
+# This file controls real-time serving behavior.
+# It is optimized for low-latency, high-throughput,
+# and safe degradation under load.
+# ============================================================
+
+inference:
+  service:
+    name: nlp-intelligence-api
+    version: v1
+    protocol: http
+    framework: fastapi
+    workers: auto           # auto | integer
+    keep_alive: 120
+
+  # ----------------------------------------------------------
+  # Request Handling & Batching
+  # ----------------------------------------------------------
+  request:
+    max_concurrent_requests: 256
+    max_text_length: 512
+    timeout_ms: 200
+    reject_oversized_payloads: true
+
+  batching:
+    enabled: true
+    max_batch_size: 32
+    max_batch_latency_ms: 20
+    adaptive: true
+
+  # ----------------------------------------------------------
+  # Model Loading & Execution
+  # ----------------------------------------------------------
+  model:
+    artifact_path: models/production/
+    load_on_startup: true
+    warmup_requests: 10
+    device_policy: auto      # cpu | gpu | auto
+    precision: fp16          # fp32 | fp16 | int8
+    thread_pool_size: 4
+
+  # ----------------------------------------------------------
+  # Optimization & Acceleration
+  # ----------------------------------------------------------
+  optimization:
+    onnx:
+      enabled: true
+      execution_provider: auto   # cpu | cuda | auto
+    tensor_rt:
+      enabled: false
+    quantization:
+      enabled: false
+      method: dynamic
+
+  # ----------------------------------------------------------
+  # Caching
+  # ----------------------------------------------------------
+  cache:
+    enabled: true
+    backend: redis
+    ttl_seconds: 300
+    key_strategy: text_hash
+
+  # ----------------------------------------------------------
+  # Autoscaling & Load Shedding
+  # ----------------------------------------------------------
+  autoscaling:
+    enabled: true
+    strategy: hpa
+    min_replicas: 2
+    max_replicas: 20
+    target_cpu_utilization: 70
+    scale_down_cooldown_seconds: 300
+
+  load_shedding:
+    enabled: true
+    strategy: priority
+    fallback_behavior: degrade   # degrade | reject
+    degrade_features:
+      - churn_prediction
+
+  # ----------------------------------------------------------
+  # Reliability & Safety
+  # ----------------------------------------------------------
+  retries:
+    enabled: true
+    max_attempts: 2
+    backoff_ms: 50
+
+  circuit_breaker:
+    enabled: true
+    failure_threshold: 0.2
+    window_seconds: 30
+    reset_timeout_seconds: 60
+
+  # ----------------------------------------------------------
+  # Observability
+  # ----------------------------------------------------------
+  observability:
+    metrics:
+      enabled: true
+      backend: prometheus
+      include_latency_buckets: true
+
+    logging:
+      level: INFO
+      log_request_payloads: false
+      log_predictions: true
+
+    tracing:
+      enabled: true
+      provider: opentelemetry
+      sample_rate: 0.1
+
+  # ----------------------------------------------------------
+  # Security & Privacy
+  # ----------------------------------------------------------
+  security:
+    auth_required: true
+    auth_type: bearer_token
+    rate_limit:
+      enabled: true
+      requests_per_minute: 600
+
+    pii_protection:
+      enabled: true
+      redact_before_inference: true
+      redact_before_logging: true
+
+  # ----------------------------------------------------------
+  # SLA & Guardrails
+  # ----------------------------------------------------------
+  sla:
+    p50_latency_ms: 40
+    p95_latency_ms: 120
+    error_rate_max: 0.01
+
+  guardrails:
+    reject_if_latency_exceeds_ms: 300
+    default_fallback_response:
+      sentiment: neutral
+      intent: unknown
+      churn_risk: null

@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: nlp-intelligence-platform
+  namespace: production
+  labels:
+    app: nlp-intelligence-platform
+    component: inference
+    tier: serving
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8000"
+
+spec:
+  type: ClusterIP
+  sessionAffinity: None
+
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000
+      protocol: TCP
+
+  selector:
+    app: nlp-intelligence-platform
+    component: inference

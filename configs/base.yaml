@@ -1,0 +1,145 @@
+# ============================================================
+# NLP Intelligence Platform — Base Configuration
+# ============================================================
+# This file contains environment-agnostic defaults.
+# Environment-specific overrides should live in:
+#   - configs/training.yaml
+#   - configs/inference.yaml
+#   - configs/monitoring.yaml
+# ============================================================
+
+project:
+  name: nlp-intelligence-platform
+  owner: data-ml-platform
+  domain: customer-intelligence
+  description: >
+    Real-time NLP system for intent detection, sentiment analysis,
+    and churn risk intelligence.
+  environment: dev   # dev | staging | prod
+  timezone: UTC
+
+# ------------------------------------------------------------
+# Data Sources
+# ------------------------------------------------------------
+data:
+  raw_bucket: s3://nlp-platform-raw
+  processed_bucket: s3://nlp-platform-processed
+  feature_store:
+    provider: feast
+    online_store: redis
+    offline_store: parquet
+
+# ------------------------------------------------------------
+# Text Processing
+# ------------------------------------------------------------
+text:
+  language: en
+  normalize_unicode: true
+  lowercase: true
+  remove_punctuation: true
+  max_length: 512
+  truncation: longest_first
+
+# ------------------------------------------------------------
+# Model Defaults
+# ------------------------------------------------------------
+model:
+  architecture: multitask-transformer
+  encoder:
+    name: deberta-v3-base
+    pretrained: true
+    hidden_size: 768
+    max_position_embeddings: 512
+  heads:
+    intent_classes: 12
+    sentiment_classes: 3
+    churn_output: binary
+  dropout: 0.1
+  layer_norm_eps: 1.0e-5
+  seed: 42
+
+# ------------------------------------------------------------
+# Feature Engineering
+# ------------------------------------------------------------
+features:
+  embeddings:
+    store: true
+    normalize: true
+    dimension: 768
+  aggregations:
+    sentiment_window_days: 30
+    interaction_window_days: 90
+  parity_check: strict   # strict | warn | off
+
+# ------------------------------------------------------------
+# Inference Defaults
+# ------------------------------------------------------------
+inference:
+  batch_size: 32
+  max_batch_delay_ms: 20
+  device_preference: auto   # cpu | gpu | auto
+  optimization:
+    onnx: true
+    quantization: false
+  timeout_ms: 200
+
+# ------------------------------------------------------------
+# Experimentation
+# ------------------------------------------------------------
+experiments:
+  enabled: true
+  framework: internal
+  default_allocation: 0.1
+
+# ------------------------------------------------------------
+# Monitoring & Observability
+# ------------------------------------------------------------
+monitoring:
+  metrics:
+    enabled: true
+    backend: prometheus
+  logging:
+    level: INFO
+    structured: true
+  tracing:
+    enabled: true
+    provider: opentelemetry
+
+# ------------------------------------------------------------
+# Drift & Quality Guardrails
+# ------------------------------------------------------------
+guardrails:
+  data_drift:
+    embedding_cosine_threshold: 0.15
+    sentiment_shift_threshold: 0.2
+  prediction:
+    churn_rate_bounds: [0.01, 0.6]
+  retraining:
+    min_days_between_runs: 7
+
+# ------------------------------------------------------------
+# Privacy & Compliance
+# ------------------------------------------------------------
+privacy:
+  pii_redaction: true
+  supported_entities:
+    - EMAIL
+    - PHONE
+    - CREDIT_CARD
+  retention_days: 365
+  gdpr_delete_supported: true
+
+# ------------------------------------------------------------
+# Security
+# ------------------------------------------------------------
+security:
+  secrets_provider: env
+  encryption_at_rest: true
+  encryption_in_transit: true
+
+# ------------------------------------------------------------
+# Reliability & SLAs
+# ------------------------------------------------------------
+sla:
+  inference_p95_ms: 120
+  availability: 99.9
